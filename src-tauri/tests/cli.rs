@@ -469,3 +469,34 @@ fn folders_zip_merge_and_convert_all() {
     let plain = text(&s.run(&["Holiday", "--to", "frobnicate"]).stderr);
     assert!(plain.contains("compress"), "{plain}");
 }
+
+/// Trim from the command line: two parts as two files, a part cut out, usage mistakes.
+#[test]
+fn trim_keep_and_cut() {
+    let Some(ff) = ffmpeg() else { return };
+    let sb = Sandbox::new("trim");
+    let clip = sb.dir.join("match.mp4");
+    let made = Command::new(&ff)
+        .args(["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=8", "-f", "lavfi", "-i", "sine=f=440:d=8"])
+        .args(["-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"])
+        .arg(&clip)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !made {
+        return; // an FFmpeg without x264
+    }
+    let (code, v) = sb.json(&["match.mp4", "--keep", "0:01-0:02.5,5-end"]);
+    assert_eq!(code, 0, "{v}");
+    let outs: Vec<String> = v["outputs"].as_array().unwrap().iter().map(|o| Path::new(o["path"].as_str().unwrap()).file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(outs, ["match - 1.mp4", "match - 2.mp4"]);
+    let (code, v) = sb.json(&["match.mp4", "--cut", "2-3", "--to", "trim"]);
+    assert_eq!(code, 0, "{v}");
+    assert!(v["outputs"][0]["path"].as_str().unwrap().ends_with("match (trimmed).mp4"));
+    // Mistakes: --cut with another target, --join alone, a video with --to trim and no parts.
+    assert_eq!(sb.run(&["match.mp4", "--cut", "2-3", "--to", "mp3"]).status.code(), Some(2));
+    assert_eq!(sb.run(&["match.mp4", "--join"]).status.code(), Some(2));
+    let out = sb.run(&["match.mp4", "--to", "trim"]);
+    assert_ne!(out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--keep"), "{}", String::from_utf8_lossy(&out.stderr));
+}

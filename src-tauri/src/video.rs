@@ -131,6 +131,11 @@ pub fn probe(input: &Path) -> Result<Probe, String> {
     Ok(p)
 }
 
+/// FFmpeg's description of a file, read as `probe` reads it.
+pub fn probe_text(text: &str) -> Probe {
+    parse_probe(text)
+}
+
 fn parse_probe(text: &str) -> Probe {
     let mut p = Probe::default();
     for line in text.lines().map(str::trim) {

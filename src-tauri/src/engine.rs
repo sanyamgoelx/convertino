@@ -53,6 +53,8 @@ pub struct Request {
     pub size: Option<size::Ask>,
     /// Save here instead of next to the originals (or the Settings folder).
     pub out_dir: Option<PathBuf>,
+    /// Trim: the parts to keep or cut out (None: Audio › Trim cuts the silence, as before).
+    pub trim: Option<crate::trim::Ask>,
 }
 
 /// The plan for a request.
@@ -66,6 +68,14 @@ pub enum Plan {
 /// Plans a request: the steps, or a reason it can't run.
 pub fn plan(req: &Request) -> Result<Plan, String> {
     let quality = req.quality.clone().unwrap_or_else(|| crate::settings::get().quality);
+    if crate::trim::is_trim(&req.target_id) {
+        if let Some(ask) = &req.trim {
+            return crate::trim::plan_files(&req.files, ask).map(|steps| Plan::Steps { steps, notes: Vec::new() });
+        }
+        if req.target_id == "video.trim" {
+            return Err("Say which parts to keep, like --keep 0:05-0:20 (several: 0:05-0:20,1:10-1:30), or --cut for parts to remove.".into());
+        }
+    }
     match convert::plan_sized(&req.target_id, &req.files, &quality, req.size) {
         Ok((steps, notes)) => Ok(Plan::Steps { steps, notes }),
         Err(reason) if reason.starts_with(size::ALREADY) => Ok(Plan::NothingToDo(reason[size::ALREADY.len()..].to_string())),
@@ -104,7 +114,7 @@ pub fn file_name(p: &Path) -> String {
 /// memory); pictures, audio and PDFs use about half the cores.
 pub fn parallel_for(steps: &[convert::Step]) -> usize {
     let one_at_a_time = steps.iter().any(|s| {
-        matches!(s.op, convert::Op::Video { .. } | convert::Op::Office { .. } | convert::Op::OfficeThenPandoc { .. } | convert::Op::PandocThenOffice { .. })
+        matches!(s.op, convert::Op::Video { .. } | convert::Op::Trim(_) | convert::Op::Office { .. } | convert::Op::OfficeThenPandoc { .. } | convert::Op::PandocThenOffice { .. })
     });
     if one_at_a_time {
         return 1;

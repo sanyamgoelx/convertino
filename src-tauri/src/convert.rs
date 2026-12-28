@@ -83,6 +83,8 @@ pub enum Op {
     Font { to: crate::fonts::To },
     /// A smart action (smart.rs): install fonts, join parts, fix a name…
     Smart(Box<crate::smart::SmartOp>),
+    /// Parts of a video or sound file kept (or cut out), joined, cropped (trim.rs).
+    Trim(Box<crate::trim::Job>),
 }
 
 impl Op {
@@ -1021,6 +1023,7 @@ fn run_op(step: &Step, output: &Path, progress: &mut dyn FnMut(f64)) -> Result<P
             Ok(output.to_path_buf())
         }
         Op::Video { job, opts } => video::run(input, *job, opts, output, progress),
+        Op::Trim(job) => crate::trim::run(job, input, output, progress),
         Op::ToSize { kind, bytes, trim, quality } => size::run(*kind, input, *bytes, *trim, quality, output, progress),
         Op::Folder(op) => crate::folder::run_op(op, step, output, progress),
         Op::Data { to } => {

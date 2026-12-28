@@ -279,7 +279,9 @@ function renderList() {
   const whole = $("whole").checked, n = st.crops.length;
   const sv = $("save");
   sv.textContent = whole ? `Save ${n + 1} files` : n === 1 ? "Save 1 crop" : n ? `Save ${n} crops` : "Save";
-  sv.disabled = busy || (n === 0 && !whole);
+  const same = unchangedCopy();
+  sv.disabled = busy || (n === 0 && !whole) || same;
+  sv.title = same ? "This is still the whole picture: drag an edge in first" : "";
   $("undo").disabled = !hist.length; $("redo").disabled = !fut.length;
   setDirty(dirty);
   renderFields();
@@ -301,6 +303,20 @@ function renderFields() {
   if (document.activeElement !== h) h.value = oh;
   if (!quad) { $("px").value = Math.round(c.x); $("py").value = Math.round(c.y); }
 }
+
+/** The crop the window opens with: the whole picture, selected, so dragging an edge in is the first step.
+ *  Pressing inside it (not on a handle) draws a new crop in its place instead. */
+function startCrop() {
+  st.crops = [{ kind: "rect", x: 0, y: 0, w: W, h: H, name: `${stem} - 1`, ratio: "free" }];
+  nextNum = 2; sel = 0;
+}
+/** Saving now would only write the same picture again (one crop over all of it, nothing turned, same format). */
+function unchangedCopy() {
+  if ($("whole").checked || st.crops.length !== 1 || st.turn || st.flip) return false;
+  if (fmt.value !== "same") return false;
+  return coversAll(st.crops[0]);
+}
+const coversAll = (c) => c.kind === "rect" && Math.round(c.x) === 0 && Math.round(c.y) === 0 && Math.round(c.w) === W && Math.round(c.h) === H;
 
 function removeCrop(i) {
   record();
@@ -344,13 +360,16 @@ frame.addEventListener("pointerdown", (e) => {
   } else if (t.classList.contains("quad")) {
     sel = +t.dataset.i;
     drag = { mode: "qmove", p, o: st.crops[sel].pts.map((q) => [...q]), before };
-  } else if (box) {
+  } else if (box && !(st.crops.length === 1 && coversAll(st.crops[0]) && !t.dataset.h)) {
     sel = +box.dataset.i;
     drag = { mode: t.dataset.h || "move", p, o: { ...st.crops[sel] }, before };
   } else {
+    // Pressing inside the opening whole-picture crop draws a new one in its place.
+    const replaced = !!box;
+    if (replaced) { st.crops = []; nextNum = 1; }
     st.crops.push({ kind: "rect", x: p[0], y: p[1], w: 0, h: 0, name: `${stem} - ${nextNum++}`, ratio: ratioKey });
     sel = st.crops.length - 1;
-    drag = { mode: "new", p, o: { ...st.crops[sel] }, before };
+    drag = { mode: "new", p, o: { ...st.crops[sel] }, before, replaced };
   }
   drag.moved = false;
   render(false);
@@ -382,7 +401,11 @@ function endDrag() {
   const c = st.crops[sel];
   loupe.hidden = true;
   if (drag.mode === "new") {
-    if (!c || c.w * scale() < 8 || c.h * scale() < 8) { st.crops.pop(); nextNum--; sel = st.crops.length - 1; drag = null; render(); return; }
+    if (!c || c.w * scale() < 8 || c.h * scale() < 8) {
+      st.crops.pop(); nextNum--; sel = st.crops.length - 1;
+      if (drag.replaced) startCrop(); // a click inside the whole-picture crop keeps it
+      drag = null; render(); return;
+    }
     if (drawKind === "quad") toKind(c, "quad"); // starts as the dragged box; the pins then go onto the corners
   }
   if (c && c.kind === "quad") c.pts = orderPins(c.pts);
@@ -467,7 +490,7 @@ document.addEventListener("keydown", (e) => {
 function setDraw(kind) {
   drawKind = kind;
   document.querySelectorAll("[data-draw]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.draw === kind)));
-  $("hint").textContent = kind === "quad" ? "Drag to add a 4-corner crop, then move its pins onto the corners" : "Drag on the picture to add a crop";
+  $("hint").textContent = kind === "quad" ? "Drag to add a 4-corner crop, then move its pins onto the corners" : "Drag an edge in to crop, or draw a new box on the picture";
 }
 document.querySelectorAll("[data-draw]").forEach((b) => b.addEventListener("click", () => setDraw(b.dataset.draw)));
 document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
@@ -640,6 +663,7 @@ async function main() {
     frame.hidden = false;
     $("hint").hidden = false;
     drawPreview();
+    startCrop();
     render();
   } catch (e) {
     $("loading").querySelector(".spin").hidden = true;

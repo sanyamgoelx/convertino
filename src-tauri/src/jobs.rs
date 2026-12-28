@@ -297,6 +297,8 @@ pub fn start_steps(
         crate::procs::set_current_job(id);
         report_downloads(&app, id);
         crate::show_hud(&app);
+        // For error reports: which window's job this was.
+        let target = if family == "image" { "image.edit" } else { "trim" };
         emit(&app, "job-started", Started { id, title, family, ring: false, via: None, folder: false });
         let total = steps.len();
         let outcome = run_steps(&app, id, &steps);
@@ -309,7 +311,7 @@ pub fn start_steps(
         }
         log::info!("job {id}: {} made, {} failed", made.len(), errors.len());
         let size: u64 = made.iter().map(|p| disk_size(p)).sum();
-        let report = !errors.is_empty() && crate::report::remember(id, "image.edit", &files, &errors);
+        let report = !errors.is_empty() && crate::report::remember(id, target, &files, &errors);
         let result = if cancelled {
             Done::plain(id, !made.is_empty(), "Cancelled".into(), format!("{} of {total} saved before you cancelled.", made.len()), !made.is_empty())
         } else if made.is_empty() {

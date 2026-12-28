@@ -142,13 +142,6 @@
           "hint": "Vorbis · quality 6"
         },
         {
-          "id": "audio.opus",
-          "label": "OPUS",
-          "icon": "audio",
-          "ext": "opus",
-          "hint": "96 kbps · best for voice"
-        },
-        {
           "id": "audio.m4a",
           "label": "M4A",
           "icon": "audio",
@@ -160,10 +153,17 @@
           "label": "Trim",
           "icon": "trim",
           "action": true,
-          "hint": "Cut silence from the start and end"
+          "hint": "Keep the parts you mark · silence at the ends already left out"
         }
       ],
       "more": [
+        {
+          "id": "audio.opus",
+          "label": "OPUS",
+          "icon": "audio",
+          "ext": "opus",
+          "hint": "96 kbps · best for voice"
+        },
         {
           "id": "audio.compress",
           "label": "Compress",
@@ -253,10 +253,10 @@
         },
         {
           "id": "image.edit",
-          "label": "Edit",
-          "icon": "edit",
+          "label": "Crop",
+          "icon": "crop",
           "action": true,
-          "hint": "Crop parts out, straighten, turn"
+          "hint": "Crop, straighten, turn · several crops at once"
         }
       ],
       "more": [
@@ -364,10 +364,10 @@
         },
         {
           "id": "raw.edit",
-          "label": "Edit",
-          "icon": "edit",
+          "label": "Crop",
+          "icon": "crop",
           "action": true,
-          "hint": "Crop parts out, straighten, turn"
+          "hint": "Crop, straighten, turn · several crops at once"
         },
         {
           "id": "raw.webp",
@@ -449,11 +449,11 @@
           "hint": "Downscale to 1280 × 720 MP4"
         },
         {
-          "id": "video.frames",
-          "label": "Frames",
-          "icon": "frames",
+          "id": "video.trim",
+          "label": "Trim",
+          "icon": "cut",
           "action": true,
-          "hint": "One PNG per second"
+          "hint": "Keep the parts you mark · cut parts out · crop the frame"
         },
         {
           "id": "video.mute",
@@ -464,6 +464,13 @@
         }
       ],
       "more": [
+        {
+          "id": "video.frames",
+          "label": "Frames",
+          "icon": "frames",
+          "action": true,
+          "hint": "One PNG per second"
+        },
         {
           "id": "video.mov",
           "label": "MOV",

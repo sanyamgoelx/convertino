@@ -100,6 +100,11 @@ fn mime_of(p: &Path) -> &'static str {
         Some("mov") => "video/quicktime",
         Some("mkv") => "video/x-matroska",
         Some("ogv") => "video/ogg",
+        Some("mp3") => "audio/mpeg",
+        Some("m4a") | Some("aac") => "audio/mp4",
+        Some("wav") => "audio/wav",
+        Some("flac") => "audio/flac",
+        Some("ogg") | Some("opus") => "audio/ogg",
         _ => "video/mp4",
     }
 }
@@ -111,12 +116,16 @@ pub fn media_response(req: &tauri::http::Request<Vec<u8>>) -> tauri::http::Respo
     use tauri::http::{header, Response, StatusCode};
     let empty = |code: StatusCode| Response::builder().status(code).body(Vec::new()).expect("a response");
     let parts: Vec<&str> = req.uri().path().trim_matches('/').split('/').collect();
-    let [id, index, side] = parts[..] else { return empty(StatusCode::NOT_FOUND) };
-    let (Ok(id), Ok(index)) = (id.parse::<u64>(), index.parse::<usize>()) else { return empty(StatusCode::NOT_FOUND) };
-    if side != "o" && side != "c" {
-        return empty(StatusCode::NOT_FOUND);
-    }
-    let Some(path) = media_path(id, index, side) else { return empty(StatusCode::NOT_FOUND) };
+    let path = match parts[..] {
+        // An open Trim window's file (or the copy made for it to play).
+        ["trim", n] => crate::trim::media_file(n),
+        [id, index, side] if side == "o" || side == "c" => match (id.parse::<u64>(), index.parse::<usize>()) {
+            (Ok(id), Ok(index)) => media_path(id, index, side),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(path) = path else { return empty(StatusCode::NOT_FOUND) };
     let Ok(mut f) = std::fs::File::open(&path) else { return empty(StatusCode::NOT_FOUND) };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     let asked = req.headers().get(header::RANGE).and_then(|v| v.to_str().ok());

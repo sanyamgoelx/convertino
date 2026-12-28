@@ -65,9 +65,14 @@ impl Target {
     }
 }
 
-/// Edit slots open a window instead of converting (the PDF and image editors).
+/// Slots that open a window on the wheel instead of converting (the PDF and image editors, Trim).
 pub fn opens_window(target_id: &str) -> bool {
-    matches!(target_id, "pdf.edit" | "image.edit" | "raw.edit")
+    matches!(target_id, "pdf.edit" | "image.edit" | "raw.edit") || crate::trim::is_trim(target_id)
+}
+
+/// Only in a window: the command line and MCP can't do these (Trim they can, with parts).
+pub fn window_only(target_id: &str) -> bool {
+    opens_window(target_id) && !crate::trim::is_trim(target_id)
 }
 
 /// Whether a target works on a file with this extension (a PowerPoint in a
@@ -1174,7 +1179,7 @@ pub fn conversions_for(ext: &str) -> Vec<Conversion> {
     fam.targets
         .iter()
         .chain(fam.more.iter())
-        .filter(|t| !opens_window(&t.id) && t.applies_to_ext(&ext))
+        .filter(|t| !window_only(&t.id) && t.applies_to_ext(&ext))
         .map(|t| Conversion { id: t.id.clone(), name: short_name(t), label: t.label.clone(), hint: t.hint.clone(), multi: t.multi })
         .collect()
 }

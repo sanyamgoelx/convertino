@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convertino – Trim</title>
+<link rel="stylesheet" href="trim-editor.css">
+</head>
+<body>
+<header class="toolbar">
+  <div class="segs" role="group" aria-label="What the marked parts are">
+    <button type="button" data-mode="keep" aria-pressed="true" title="The marked parts are saved">Keep parts</button>
+    <button type="button" data-mode="cut" aria-pressed="false" title="The marked parts are removed; the rest is joined">Cut out parts</button>
+  </div>
+  <div class="sep"></div>
+  <button class="tb" type="button" id="crop" aria-pressed="false" title="Crop the picture (every part)" hidden><svg viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></svg><span class="lbl">Crop</span></button>
+  <select id="shape" aria-label="Crop shape" hidden>
+    <option value="free">Free</option>
+    <option value="orig">Original</option>
+    <option value="0.5625">9:16 · Reels, Shorts</option>
+    <option value="1">1:1</option>
+    <option value="0.8">4:5</option>
+    <option value="1.7778">16:9</option>
+  </select>
+  <button class="tb" type="button" id="sil" title="Leave out the quiet start and end" hidden><svg viewBox="0 0 24 24"><path d="M3 12h2M19 12h2M8 8v8M12 5v14M16 9v6"/></svg><span class="lbl">Cut silence</span></button>
+  <div class="sep"></div>
+  <button class="tb" type="button" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="tb" type="button" id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5 M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <div class="spacer"></div>
+  <span class="glabel" id="join-l" hidden>Save as</span>
+  <select id="join" aria-label="Several parts" hidden>
+    <option value="sep">Separate files</option>
+    <option value="join">Joined into one</option>
+  </select>
+  <select id="fmt" aria-label="Format"></select>
+  <button class="primary" type="button" id="save" disabled>Save</button>
+</header>
+
+<div class="body">
+  <div class="main" id="main">
+    <div class="stage" id="stage" hidden>
+      <div class="vbox" id="vbox">
+        <video id="video" playsinline preload="auto"></video>
+        <div class="cbox" id="cbox" hidden><div class="th"></div><span class="csize" id="csize"></span><i class="h nw"></i><i class="h ne"></i><i class="h sw"></i><i class="h se"></i></div>
+        <div class="gap-note" id="gap" hidden><span></span></div>
+      </div>
+    </div>
+    <audio id="audio" preload="auto" hidden></audio>
+    <div class="transport">
+      <button class="tp play" type="button" id="play" title="Play (Space)" aria-label="Play"></button>
+      <span class="time"><b id="cur">0:00.0</b> / <span id="dur">0:00.0</span></span>
+      <button class="tp" type="button" id="back" title="Back one frame (←, Shift+← 1 s)" aria-label="Back one frame"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="tp" type="button" id="fwd" title="Forward one frame (→, Shift+→ 1 s)" aria-label="Forward one frame"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span class="sep"></span>
+      <button class="tp" type="button" id="in" title="Start the selected part here (I)"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 12h11M14 8l4 4-4 4"/></svg><span>In</span><kbd>I</kbd></button>
+      <button class="tp" type="button" id="out" title="End the selected part here (O)"><svg viewBox="0 0 24 24"><path d="M17 4v16M17 12H6M10 8l-4 4 4 4"/></svg><span>Out</span><kbd>O</kbd></button>
+      <button class="tp" type="button" id="add" title="New part at the playhead (N)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New part</span><kbd>N</kbd></button>
+      <span class="sep"></span>
+      <button class="tp" type="button" id="loop" aria-pressed="false" title="Loop the selected part (L)"><svg viewBox="0 0 24 24"><path d="M4 12a6 6 0 016-6h8l-3-3M20 12a6 6 0 01-6 6H6l3 3"/></svg><span>Loop part</span></button>
+      <button class="tp" type="button" id="prev" aria-pressed="false" title="Play only what will be saved (P)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Preview result</span></button>
+    </div>
+    <div class="tlwrap" id="tlwrap">
+      <div class="tlscroll" id="tlscroll">
+        <div class="ruler" id="ruler"></div>
+        <div class="tl" id="tl">
+          <div class="strip" id="strip" hidden></div>
+          <canvas class="wave" id="wave"></canvas>
+          <div id="layer"></div>
+          <div class="ph" id="ph"></div>
+        </div>
+      </div>
+      <div class="tlfoot"><span class="keys">Space play · I / O set the selected part · N new part · Del remove part · ← → one frame · Ctrl+S save</span><label class="zoom">Zoom <input type="range" id="zoom" min="1" max="8" step="0.5" value="1"></label></div>
+    </div>
+    <div class="loading" id="loading"><div class="spin"></div><span id="loading-text">Opening the file…</span></div>
+  </div>
+  <aside class="side">
+    <div class="chip" id="chip" hidden><span id="chip-text"></span><button type="button" id="keepsil">Keep it</button></div>
+    <h2><span id="ptitle">Parts to keep</span><button type="button" id="add2">+ New part</button></h2>
+    <div class="plist" id="plist"></div>
+    <div class="out" id="outbox" aria-live="polite"></div>
+  </aside>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="trim-editor.js"></script>
+</body>
+</html>

@@ -24,6 +24,7 @@ mod folder;
 mod fonts;
 mod holding;
 mod image_edit;
+mod trim;
 mod install;
 mod jobs;
 mod pairs;
@@ -193,6 +194,8 @@ fn wheel_pick(
         if let Some(f) = first.filter(|f| std::path::Path::new(&f.path).is_file()) {
             if target_id == "pdf.edit" {
                 open_editor(&app, PathBuf::from(f.path));
+            } else if trim::is_trim(&target_id) {
+                trim::open(&app, PathBuf::from(f.path));
             } else {
                 image_edit::open(&app, PathBuf::from(f.path));
             }
@@ -2021,6 +2024,13 @@ pub fn run() {
             image_edit::imgedit_preview_bytes,
             image_edit::imgedit_save,
             image_edit::imgedit_close,
+            trim::trim_file,
+            trim::trim_preview,
+            trim::trim_strip,
+            trim::trim_peaks,
+            trim::trim_plan,
+            trim::trim_save,
+            trim::trim_close,
             job_reveal,
             job_cancel,
             ask_claude,

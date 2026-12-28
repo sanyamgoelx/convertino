@@ -48,6 +48,8 @@ Usage:
   convertino <files…> --size <size>      compress to a size (25MB, 800KB, 1.5GB)
   convertino formats <files…>            what the files can become
   convertino <folder> --to <action>      everything in a folder: compress, zip, join, …
+  convertino <files…> --keep <parts>     trim: keep these parts (0:05-0:20,1:10-end)
+  convertino <files…> --cut <parts>      trim: cut these parts out, keep the rest
   convertino <files…> --to <smart>       what the file is decides (as the wheel's first slot):
                                          fonts, extract-all, join, fix-name, media, images,
                                          excel, split-sound, subtitles, luts, ae
@@ -78,6 +80,16 @@ Options:
   --progress           progress as JSON lines on stderr, for apps that run Convertino
   --quiet              print nothing but errors
   -h, --help           this help
+
+Trim (videos and sound files):
+  --keep <parts>       the parts to keep, start-end in seconds or m:ss: 3.2-12.8,1:05-end;
+                       several parts make several files (\"clip - 1.mp4\", …)
+  --cut <parts>        the parts to cut out; the rest is joined into \"clip (trimmed).mp4\"
+  --join               with --keep: the parts joined into one file
+  --crop <WxH+X+Y>     video: crop every part, in pixels (608x1080+656+0); re-encodes
+  Cuts are quick and the picture is untouched where it can be: only the frames from a
+  cut to the next keyframe are re-encoded. `--to trim` on a sound file without parts
+  cuts the silence from its start and end.
 
 Folders (give one or more folders instead of files):
   --to <action>        compress, fit (with --size), zip, 7z, tar.gz, merge-pdf, photos-pdf,
@@ -123,6 +135,8 @@ pub struct ConvertArgs {
     pub folder: crate::folder::Opts,
     /// A folder-only option was given (an error with files).
     pub folder_flag: Option<String>,
+    /// Trim: --keep / --cut, --join, --crop.
+    pub trim: Option<crate::trim::Ask>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -320,6 +334,20 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 c.folder.parts = Some(parse_size(&v).ok_or_else(|| usage(format!("\"{v}\" isn't a size. Try 25MB or 2GB.")))?);
                 c.folder_flag.get_or_insert("--parts".into());
             }
+            "--keep" | "--cut" => {
+                let v = take(&mut i, &flag)?;
+                let t = c.trim.get_or_insert_with(crate::trim::Ask::default);
+                if !t.parts.is_empty() {
+                    return Err(usage("Give --keep or --cut once (several parts: 0:05-0:20,1:10-1:30)."));
+                }
+                t.mode = if flag == "--cut" { crate::trim::Mode::Cut } else { crate::trim::Mode::Keep };
+                t.parts = crate::trim::parse_parts(&v).map_err(usage)?;
+            }
+            "--join" => c.trim.get_or_insert_with(crate::trim::Ask::default).join = true,
+            "--crop" => {
+                let v = take(&mut i, "--crop")?;
+                c.trim.get_or_insert_with(crate::trim::Ask::default).crop = Some(crate::trim::parse_crop(&v).map_err(usage)?);
+            }
             "--json" => c.json = true,
             "--progress" => c.progress = true,
             "--quiet" => c.quiet = true,
@@ -357,6 +385,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             // Folders: everything inside (folder.rs).
             let dirs: Vec<&String> = rest.iter().filter(|a| Path::new(a.as_str()).is_dir()).collect();
             if !dirs.is_empty() {
+                if c.trim.is_some() {
+                    return Err(usage("--keep and --cut trim files, not folders."));
+                }
                 if dirs.len() != rest.len() {
                     return Err(usage(format!("{} is a folder. Give only folders, or only files ({}{}* for the files in it).", dirs[0], dirs[0], std::path::MAIN_SEPARATOR)));
                 }
@@ -375,6 +406,17 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             }
             if let Some(flag) = &c.folder_flag {
                 return Err(usage(format!("{flag} works with folders only.")));
+            }
+            if let Some(t) = &mut c.trim {
+                if t.parts.is_empty() {
+                    return Err(usage("--join and --crop go with --keep or --cut (the parts to trim)."));
+                }
+                t.format = "same".into();
+                match c.to.as_deref() {
+                    None => c.to = Some("trim".into()),
+                    Some(to) if to.eq_ignore_ascii_case("trim") || to.ends_with(".trim") => {}
+                    Some(to) => return Err(usage(format!("--keep and --cut trim; they don't go with --to {to}."))),
+                }
             }
             if c.to.is_none() && c.size.is_none() {
                 return Err(usage("Convert to what? Add --to <format> (or --size for Compress)."));
@@ -791,6 +833,7 @@ pub fn run_convert(c: &ConvertArgs) -> i32 {
             quality: quality.clone(),
             size: c.size.map(|bytes| size::Ask { bytes, together: c.together, trim: None }),
             out_dir: c.out.clone(),
+            trim: c.trim.clone(),
         };
         let name = match g.files.as_slice() {
             [one] => engine::file_name(one),

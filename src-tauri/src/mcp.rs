@@ -35,6 +35,7 @@ Don't ask for an upload and don't say you can't reach their files: Convertino ca
 Pictures (including camera RAW), audio, video, PDF, documents, spreadsheets/data and archives. \
 Call list_conversions first to see what a file can become, then convert (to: \"compress\" for \"make it smaller\" with no size given) or compress_to_size (when a size or a limit like Discord or email is named). \
 Paths must be absolute. Results are saved next to the originals (or in outFolder); originals are never changed and existing files are never overwritten. \
+To trim a video or sound file, call convert with to: \"trim\" and keep (parts to keep, e.g. \"0:10-0:25\") or cut (parts to cut out). \
 Folders work too: give a folder's path to convert (to: compress, zip, join, merge-pdf, sequence, mp4, jpg, …) or compress_to_size (the whole folder fits the size); results go in a new folder next to it unless into says otherwise. \
 Tell the user where the new files are and how big they are.";
 
@@ -83,7 +84,8 @@ pub fn tools() -> Value {
             "description": "Works on files on the user's computer (local paths like E:\\Videos\\clip.mp4 or ~/Photos/…); no upload needed. Converts files to another format, or runs an action on them: compress (make files smaller without a set size), split, merge, extract, 720p, frames, camera-jpg, …). \
 Pictures, RAW photos, audio, video, PDF, documents, data and archives. New files are saved next to the originals unless outFolder is given; originals are never changed and nothing is overwritten. \
 Several files of the same kind are converted together (merge needs two or more PDFs). \
-A folder's path works on everything inside: compress, zip, 7z, join (clips into one video), merge-pdf, photos-pdf, sequence (numbered frames into a video), audio, normalize, no-gps, extract, sheets, or a format such as mp4 or jpg; results go in a new folder next to it.",
+A folder's path works on everything inside: compress, zip, 7z, join (clips into one video), merge-pdf, photos-pdf, sequence (numbered frames into a video), audio, normalize, no-gps, extract, sheets, or a format such as mp4 or jpg; results go in a new folder next to it. \
+Trim a video or sound file with keep (parts to keep) or cut (parts to cut out), e.g. to \"trim\", keep \"0:10-0:25\"; quick, the picture is untouched where it can be.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -93,7 +95,11 @@ A folder's path works on everything inside: compress, zip, 7z, join (clips into 
                     "tune": { "type": "object", "description": "Optional one-off preset settings for this job: look (number), floor (30–90), png (quick|normal|thorough), stripGps (true removes the photo's GPS location), codec (h265|h264|av1), maxRes (2160|1440|1080|720|0), maxFps (60|30|0), audio (96|128|192), encoder (gpu|cpu|auto), effort (faster|medium|slower), recheck (1–20), checkDpi (110|150|200).", "additionalProperties": true },
                     "outFolder": { "type": "string", "description": "Optional absolute folder to save into instead of next to the originals (files only)." },
                     "into": { "type": "string", "enum": ["new", "beside", "replace"], "description": "Folders only. Where results go: new (a new folder next to it, default), beside (next to each original), replace (each original moves to the Holding Area, _Quarantine on its drive, once its new copy checks out; only when the user asks)." },
-                    "subfolders": { "type": "boolean", "description": "Folders only. Include files in subfolders (default true)." }
+                    "subfolders": { "type": "boolean", "description": "Folders only. Include files in subfolders (default true)." },
+                    "keep": { "type": "string", "description": "Trim (videos and sound): the parts to keep, start-end in seconds or m:ss, comma-separated: \"0:10-0:25\", \"3.2-12.8,1:05-end\". Several parts make several files unless join is true. Use with to: \"trim\"." },
+                    "cut": { "type": "string", "description": "Trim: the parts to cut out (same form as keep); the rest is joined into one file." },
+                    "join": { "type": "boolean", "description": "Trim with keep: put the parts into one file (default false: one file per part)." },
+                    "crop": { "type": "string", "description": "Trim, video: crop every part, WIDTHxHEIGHT+X+Y in pixels (\"608x1080+656+0\"). Re-encodes." }
                 },
                 "required": ["paths", "to"]
             },
@@ -319,6 +325,31 @@ fn folder_tool(args: &Value, ctx: &Ctx, size: Option<size::Ask>, roots: Vec<Path
     result
 }
 
+/// Trim's keep / cut / join / crop, when given.
+fn trim_from(args: &Value) -> Result<Option<crate::trim::Ask>, String> {
+    let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let (mode, parts) = match (text("keep"), text("cut")) {
+        (Some(_), Some(_)) => return Err("Give keep or cut, not both.".into()),
+        (Some(k), None) => (crate::trim::Mode::Keep, k),
+        (None, Some(c)) => (crate::trim::Mode::Cut, c),
+        (None, None) => {
+            if text("crop").is_some() || args.get("join").and_then(Value::as_bool) == Some(true) {
+                return Err("join and crop go with keep or cut (the parts to trim).".into());
+            }
+            return Ok(None);
+        }
+    };
+    let crop = text("crop").map(crate::trim::parse_crop).transpose()?;
+    Ok(Some(crate::trim::Ask {
+        mode,
+        parts: crate::trim::parse_parts(parts)?,
+        join: args.get("join").and_then(Value::as_bool).unwrap_or(false),
+        format: "same".into(),
+        crop,
+        name: String::new(),
+    }))
+}
+
 fn list_conversions(args: &Value) -> ToolResult {
     if let Some(roots) = folders_from(args) {
         return list_folder(&roots);
@@ -405,7 +436,18 @@ fn convert_tool(args: &Value, ctx: &Ctx, size: Option<size::Ask>) -> ToolResult 
         Ok(o) => o,
         Err(e) => return ToolResult::fail(e),
     };
-    let to = if size.is_some() { "compress".to_string() } else { args.get("to").and_then(Value::as_str).unwrap_or("").trim().to_string() };
+    let mut to = if size.is_some() { "compress".to_string() } else { args.get("to").and_then(Value::as_str).unwrap_or("").trim().to_string() };
+    let trim = match trim_from(args) {
+        Ok(t) => t,
+        Err(e) => return ToolResult::fail(e),
+    };
+    if trim.is_some() {
+        if to.is_empty() {
+            to = "trim".into();
+        } else if !to.eq_ignore_ascii_case("trim") {
+            return ToolResult::fail(format!("keep and cut trim the file; leave out `to` (or use \"trim\"), not \"{to}\"."));
+        }
+    }
     if to.is_empty() {
         return ToolResult::fail("`to` is missing. Call list_conversions to see the names, e.g. jpg, mp3, pdf.");
     }
@@ -482,6 +524,7 @@ fn convert_tool(args: &Value, ctx: &Ctx, size: Option<size::Ask>) -> ToolResult 
             quality: quality_set.clone(),
             size,
             out_dir: out_dir.clone(),
+            trim: trim.clone(),
         };
         let result = engine::convert(id, &req, &sink);
         drop(cancel_watch);

@@ -25,7 +25,7 @@ fn describe(p: &Path) -> String {
 
 fn convert_one(target: &str, files: &[PathBuf], report: &mut String) -> bool {
     let started = Instant::now();
-    if crate::wheel::opens_window(target) {
+    if crate::wheel::window_only(target) || target == "video.trim" {
         let _ = writeln!(report, "  note {target}: opens an editor window (checked separately)");
         return true;
     }

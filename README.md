@@ -24,9 +24,10 @@ keyboard, the shortcut is there too; change it to anything you like in
 ## What it converts
 
 - **Pictures** (JPG, PNG, WebP, AVIF, HEIC, TIFF, GIF, BMP, SVG, …) to JPG, PNG, WebP, AVIF,
-  ICO or PDF; camera RAW has its own wheel (below).
+  ICO or PDF, and Crop (below); camera RAW has its own wheel (below).
 - **Audio** (MP3, WAV, FLAC, AAC, OGG, Opus, M4A, …) to MP3, WAV, FLAC, AAC, OGG, Opus or M4A, and Trim.
-- **Video** (MP4, MOV, MKV, WebM, AVI, …) to MP4, WebM, GIF, MP3, 720p or still frames.
+- **Video** (MP4, MOV, MKV, WebM, AVI, …) to MP4, WebM, GIF, MP3, 720p or still frames,
+  without its sound, and Trim.
 - **PDFs** to JPG, PNG, WebP or text; split, merge, and edit (below).
 - **Documents** (Word, PowerPoint, Excel, OpenDocument, RTF, Markdown, HTML) to PDF, DOCX,
   ODT, HTML, Markdown or text. No Microsoft Office needed.
@@ -102,6 +103,24 @@ what makes one result from all of them, the same as on a folder:
   and a selected folder goes in whole.
 - **Join clips**, **Join audio**, **One spreadsheet** and **Sequence → video** when the
   files fit, and **Fit to size** (compressed copies, one zip, or a zip in pieces).
+
+## Trim and Crop
+
+**Trim** on a video or a sound file opens a window with the file on a timeline: drag the
+edges of a part, or play and press I and O. Press N for another part; each part is saved as
+its own file ("clip - 1.mp4"), or all of them joined into one. **Cut out parts** flips it:
+the marked parts are removed and the rest is joined. **Crop** (video) cuts the same
+rectangle out of every part, with 9:16, 1:1, 4:5 and 16:9 shapes for reels and posts.
+A sound file opens with the silence at its start and end already left out.
+
+Saving is quick and leaves the picture untouched where it can: only the frames between a
+cut and the nearest keyframe are re-encoded, the rest is copied. Crop or another format
+re-encode; the window says which before you save. From the command line:
+`convertino clip.mp4 --keep 0:05-0:20,1:10-end` or `--cut 0:30-0:45` (`--join`, `--crop`).
+
+**Crop** on a picture or RAW photo opens the image editor with one crop over the whole
+picture: drag an edge in, draw more crops (each its own file), or use 4 corners to
+straighten something photographed at an angle. Turn and flip too.
 
 ## PDF editor
 
