@@ -5,12 +5,15 @@
 //   Save button show exactly that; Save runs the same plan as a job (corner card, Undo).
 //   The original is never changed.
 
+import { resizeCrop, movingHandles } from "./crop-drag.js";
+
 const tauri = window.__TAURI__;
 const invoke = (cmd, args) => (tauri ? tauri.core.invoke(cmd, args) : demo(cmd, args));
 const MEDIA = !tauri ? "" : /Windows/.test(navigator.userAgent) ? "http://cvmedia.localhost/" : "cvmedia://localhost/";
 const $ = (id) => document.getElementById(id);
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 if (isMac) document.documentElement.dataset.os = "mac";
+const bothKey = (e) => (isMac ? e.metaKey : e.ctrlKey);
 
 const ICO = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></svg>',
@@ -132,7 +135,7 @@ function draw() {
     $("crop").setAttribute("aria-pressed", String(st.crop.on));
     $("shape").hidden = !st.crop.on;
     $("shape").value = st.crop.shape;
-    cbox.hidden = !st.crop.on;
+    cbox.hidden = $("cfields").hidden = !st.crop.on;
     placeCrop();
   }
   tick();
@@ -202,15 +205,71 @@ function summary() {
 
 const RATIO = { orig: () => info.media.width / info.media.height, "0.5625": () => 9 / 16, 1: () => 1, "0.8": () => 0.8, "1.7778": () => 16 / 9 };
 const frameAspect = () => info.media.width / Math.max(1, info.media.height);
+const even = (v) => Math.floor(v / 2) * 2;
+/** The crop that gets saved: whole, even pixels, as trim.rs (even_crop) makes it. */
 function cropPx() {
-  const c = st.crop, m = info.media;
-  return [Math.max(2, Math.round((c.w * m.width) / 2) * 2), Math.max(2, Math.round((c.h * m.height) / 2) * 2)];
+  const c = st.crop, { width: W, height: H } = info.media;
+  const [x, y, w, h] = [c.x * W, c.y * H, c.w * W, c.h * H].map(Math.round);
+  if (x === 0 && y === 0 && w >= W && h >= H) return { x, y, w: W, h: H };
+  return { x: even(x), y: even(y), w: even(Math.min(w, W - even(x))), h: even(Math.min(h, H - even(y))) };
 }
-function placeCrop() {
+function setCropPx({ x, y, w, h }) {
+  const { width: W, height: H } = info.media;
+  Object.assign(st.crop, { x: x / W, y: y / H, w: w / W, h: h / H });
+}
+/** `typing`: the field being typed in, left as it is until it's done. */
+function placeCrop(typing) {
   if (!st.crop.on) return;
-  const c = st.crop;
+  const c = st.crop, p = cropPx(), { width: W, height: H } = info.media;
   Object.assign(cbox.style, { left: c.x * 100 + "%", top: c.y * 100 + "%", width: c.w * 100 + "%", height: c.h * 100 + "%" });
-  $("csize").textContent = (plan && plan.crop ? [plan.crop.w, plan.crop.h] : cropPx()).join(" × ");
+  for (const [id, k] of Object.entries(CFIELD)) if (id !== typing) $(id).value = p[k];
+  placePill();
+  const mid = middle(p);
+  $("ccenter").disabled = p.x === mid.x && p.y === mid.y;
+}
+/** The size sits in the crop's corner; on a small crop it moves just outside, off the handles. */
+function placePill() {
+  for (const id of ["cw", "ch"]) $(id).style.width = Math.max(2, $(id).value.length) + "ch";
+  const pill = $("csize");
+  if (pill.contains(document.activeElement)) return; // it stays put while a size is typed
+  const V = $("vbox"), c = st.crop, VW = V.clientWidth, VH = V.clientHeight;
+  const x = c.x * VW, y = c.y * VH, w = c.w * VW, h = c.h * VH, pw = pill.offsetWidth, ph = pill.offsetHeight;
+  let left = 16, top = 16;
+  if (w < pw + 32 || h < ph + 32) {
+    left = 0;
+    top = y + h + 6 + ph <= VH ? h + 6 : y - 6 - ph >= 0 ? -6 - ph : 16;
+    if (top === 16) left = x + w + 6 + pw <= VW ? w + 6 : -6 - pw; // full height: beside it
+  }
+  // The box's border is inside its edge, hence the 1.5.
+  pill.style.left = Math.min(VW - pw - 2, Math.max(2, x + left)) - x - 1.5 + "px";
+  pill.style.top = Math.min(VH - ph - 2, Math.max(2, y + top)) - y - 1.5 + "px";
+}
+addEventListener("resize", () => { if (info && isV && st.crop.on) placePill(); });
+const CFIELD = { cw: "w", ch: "h", cx: "x", cy: "y" };
+const middle = (p) => ({ ...p, x: even((info.media.width - p.w) / 2), y: even((info.media.height - p.h) / 2) });
+/** The crop `p` with one number typed in: a shape picked keeps its proportions, and the box stays inside the picture. */
+function withNumber(p, k, v) {
+  const { width: W, height: H } = info.media, f = RATIO[st.crop.shape], r = f ? f() : 0, n = { ...p };
+  if (k === "x" || k === "y") n[k] = v;
+  else {
+    n[k] = Math.min(Math.max(16, v), k === "w" ? W : H);
+    if (r && k === "w") n.h = n.w / r;
+    if (r && k === "h") n.w = n.h * r;
+    const over = Math.max(n.w / W, n.h / H, 1), under = Math.min(n.w / 16, n.h / 16, 1); // the other side wouldn't fit, or gets too small
+    n.w = n.w / over / under; n.h = n.h / over / under;
+    // A whole frame stays whole; anything else is even pixels.
+    for (const [d, full] of [["w", W], ["h", H]]) n[d] = n[d] > full - 1 ? full : even(Math.round(n[d]));
+  }
+  n.x = even(Math.min(Math.max(0, n.x), W - n.w)); n.y = even(Math.min(Math.max(0, n.y), H - n.h));
+  return n;
+}
+/** One change to the crop (typed, nudged, centered), with its own Undo step. */
+function changeCrop(n, again) {
+  const o = cropPx();
+  if (["x", "y", "w", "h"].every((k) => o[k] === n[k])) return;
+  if (!again) record();
+  setCropPx(n);
+  draw();
 }
 /** The largest box of the shape picked, around the same centre. */
 function fitShape() {
@@ -224,43 +283,48 @@ function fitShape() {
   c.y = Math.min(1 - h, Math.max(0, cy - h / 2));
 }
 cbox.addEventListener("pointerdown", (e) => {
-  e.preventDefault(); e.stopPropagation();
+  if (e.button !== 0) return;
+  e.stopPropagation();
+  if (e.target.closest("#csize")) {
+    if (e.target.tagName !== "INPUT") { e.preventDefault(); $("cw").focus(); }
+    return; // typing a size, not dragging
+  }
+  e.preventDefault();
+  if (document.activeElement) document.activeElement.blur(); // a number being typed counts first
   const before = snapshot();
   const box = $("vbox").getBoundingClientRect(), c0 = { ...st.crop };
-  const h = e.target.classList.contains("h") ? [...e.target.classList].find((x) => x.length === 2) : null;
-  const x0 = e.clientX, y0 = e.clientY, f = RATIO[st.crop.shape], r = f ? f() : 0;
+  const h = e.target.dataset.h || null, W = info.media.width, H = info.media.height;
+  const x0 = e.clientX, y0 = e.clientY, f = RATIO[st.crop.shape], ratio = f ? f() : 0;
   cbox.setPointerCapture(e.pointerId);
-  let moved = false;
-  const mv = (ev) => {
-    moved = true;
-    const dx = (ev.clientX - x0) / box.width, dy = (ev.clientY - y0) / box.height, c = st.crop;
+  let moved = false, at = e;
+  const mark = (on) => cbox.querySelectorAll(".h").forEach((x) => x.classList.toggle("on", on.includes(x.dataset.h)));
+  const apply = (both) => {
+    const dx = (at.clientX - x0) / box.width, dy = (at.clientY - y0) / box.height, c = st.crop;
     if (!h) {
       c.x = Math.min(1 - c.w, Math.max(0, c0.x + dx)); c.y = Math.min(1 - c.h, Math.max(0, c0.y + dy));
     } else {
-      let L = c0.x, T = c0.y, R = c0.x + c0.w, B = c0.y + c0.h;
-      if (h.includes("w")) L = Math.min(R - 0.05, Math.max(0, L + dx));
-      if (h.includes("e")) R = Math.max(L + 0.05, Math.min(1, R + dx));
-      if (h.includes("n")) T = Math.min(B - 0.05, Math.max(0, T + dy));
-      if (h.includes("s")) B = Math.max(T + 0.05, Math.min(1, B + dy));
-      if (r) {
-        // Keep the shape: the height follows the width (in the picture's own pixels).
-        let w = R - L, hh = (w * frameAspect()) / r;
-        if (hh > 1) { hh = 1; w = r / frameAspect(); }
-        if (h.includes("n")) T = B - hh; else B = T + hh;
-        if (h.includes("w")) L = R - w; else R = L + w;
-        if (T < 0) { T = 0; B = hh; } if (B > 1) { B = 1; T = 1 - hh; }
-        if (L < 0) { L = 0; R = w; } if (R > 1) { R = 1; L = 1 - w; }
-      }
-      Object.assign(c, { x: L, y: T, w: R - L, h: B - T });
+      const o = { x: c0.x * W, y: c0.y * H, w: c0.w * W, h: c0.h * H };
+      const n = resizeCrop(o, h, dx * W, dy * H, { W, H, ratio, both, min: Math.max(16, 0.05 * Math.min(W, H)) });
+      Object.assign(c, { x: n.x / W, y: n.y / H, w: n.w / W, h: n.h / H });
+      mark(movingHandles(h, both));
     }
     placeCrop();
   };
+  const mv = (ev) => { moved = true; at = ev; apply(bothKey(ev)); };
+  // Ctrl (⌘) pressed or let go in the middle of a drag counts at once.
+  const key = (ev) => { if (moved && (ev.key === "Control" || ev.key === "Meta")) apply(bothKey(ev)); };
   const up = () => {
-    cbox.removeEventListener("pointermove", mv); cbox.removeEventListener("pointerup", up);
+    cbox.removeEventListener("pointermove", mv);
+    for (const n of ["pointerup", "pointercancel"]) cbox.removeEventListener(n, up);
+    for (const n of ["keydown", "keyup"]) document.removeEventListener(n, key);
+    mark([]);
     if (moved) { hist.push(before); fut = []; setDirty(true); }
     draw();
   };
-  cbox.addEventListener("pointermove", mv); cbox.addEventListener("pointerup", up);
+  if (h) mark(movingHandles(h, bothKey(e)));
+  cbox.addEventListener("pointermove", mv);
+  for (const n of ["pointerup", "pointercancel"]) cbox.addEventListener(n, up);
+  for (const n of ["keydown", "keyup"]) document.addEventListener(n, key);
 });
 function sizeVbox() {
   if (!isV || !info) return;
@@ -492,6 +556,51 @@ $("redo").addEventListener("click", redo);
 $("save").addEventListener("click", save);
 $("crop").addEventListener("click", () => { record(); st.crop.on = !st.crop.on; if (st.crop.on) fitShape(); draw(); });
 $("shape").addEventListener("change", () => { record(); st.crop.shape = $("shape").value; fitShape(); draw(); });
+{
+  const key = isMac ? "⌘" : "Ctrl";
+  $("ctip").textContent = `Click the size on the crop to type one. ${key} while dragging moves the opposite side too. ${key} + arrows nudge by 2 px, with Shift 20 px.`;
+}
+$("ccenter").addEventListener("click", () => changeCrop(middle(cropPx())));
+for (const [id, k] of Object.entries(CFIELD)) {
+  const el = $(id);
+  let from = null, before = "";
+  const begin = () => { if (!from) { from = cropPx(); before = snapshot(); } };
+  const end = () => {
+    if (from && snapshot() !== before) { hist.push(before); if (hist.length > 100) hist.shift(); fut = []; setDirty(true); }
+    from = null;
+    draw(); // shows the number as it will be saved
+  };
+  // The box follows while typing; a number that can't be (yet) waits.
+  el.addEventListener("input", () => {
+    begin();
+    if (id === "cw" || id === "ch") { el.value = el.value.replace(/\D/g, "").slice(0, 5); placePill(); }
+    const v = Math.round(+el.value), { width: W, height: H } = info.media;
+    if (el.value === "" || !(v >= (k === "w" || k === "h" ? 16 : 0)) || v > (k === "w" || k === "x" ? W : H)) return;
+    setCropPx(withNumber(from, k, v));
+    placeCrop(id);
+    askPlan();
+  });
+  el.addEventListener("change", () => {
+    begin();
+    if (el.value !== "") setCropPx(withNumber(from, k, Math.round(+el.value)));
+    end();
+  });
+  el.addEventListener("blur", (e) => {
+    if (from) end();
+    if (st.crop.on && !$("csize").contains(e.relatedTarget)) placePill();
+  });
+  el.addEventListener("focus", () => setTimeout(() => { if (document.activeElement === el) el.select(); }));
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") el.blur(); // the blur takes the number over
+    else if (e.key === "Escape" && from) { st = JSON.parse(before); from = null; draw(); el.blur(); }
+    else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey) {
+      e.preventDefault();
+      if (from) end();
+      const p = cropPx();
+      changeCrop(withNumber(p, k, p[k] + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 20 : 2)), e.repeat);
+    }
+  });
+}
 $("join").addEventListener("change", () => { record(); st.join = $("join").value === "join"; draw(); });
 $("fmt").addEventListener("change", () => { record(); st.fmt = $("fmt").value; draw(); });
 $("sil").addEventListener("click", () => cutSilence(false));
@@ -527,6 +636,13 @@ document.addEventListener("keydown", (e) => {
   if (mod && k === "z") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod && k === "y") { e.preventDefault(); return redo(); }
   if (mod && k === "s") { e.preventDefault(); return save(); }
+  if (bothKey(e) && !e.altKey && k.startsWith("arrow") && isV && st.crop.on) {
+    e.preventDefault();
+    const d = e.shiftKey ? 20 : 2, p = cropPx(), { width: W, height: H } = info.media;
+    p.x = even(Math.min(W - p.w, Math.max(0, p.x + (k === "arrowright" ? d : k === "arrowleft" ? -d : 0))));
+    p.y = even(Math.min(H - p.h, Math.max(0, p.y + (k === "arrowdown" ? d : k === "arrowup" ? -d : 0))));
+    return changeCrop(p, e.repeat);
+  }
   if (mod || e.altKey) return;
   if (k === " ") { e.preventDefault(); playing ? pause() : play(); }
   else if (k === "i") setEdge("a");

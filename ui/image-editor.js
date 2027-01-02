@@ -9,6 +9,7 @@
 // (image_edit.rs) cuts the crops from the full picture with ImageMagick.
 
 import { homography, mapPoint, warp, findEdges, convex } from "./adjust-core.js";
+import { resizeCrop, movingHandles } from "./crop-drag.js";
 
 const tauri = window.__TAURI__;
 const PREVIEW = 2400;
@@ -16,6 +17,8 @@ const NS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 if (isMac) document.documentElement.dataset.os = "mac";
+const bothKey = (e) => (isMac ? e.metaKey : e.ctrlKey);
+const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 // ---------- state ----------
 
@@ -188,7 +191,7 @@ function render(full = true) {
       b.className = "box" + (i === sel ? " sel" : "");
       Object.assign(b.style, { left: c.x * s + "px", top: c.y * s + "px", width: c.w * s + "px", height: c.h * s + "px" });
       b.innerHTML = `<div class="thirds"></div><span class="num">${i + 1}</span>` +
-        ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((h) => `<span class="h ${h}" data-h="${h}"></span>`).join("");
+        HANDLES.map((h) => `<span class="h ${h}${i === sel && drag && drag.on && drag.on.includes(h) ? " on" : ""}" data-h="${h}" title="Hold ${isMac ? "⌘" : "Ctrl"} to move the opposite side too"></span>`).join("");
       b.dataset.i = i;
       frame.insertBefore(b, overlay);
     } else {
@@ -391,8 +394,11 @@ frame.addEventListener("pointermove", (e) => {
   } else if (drag.mode === "move") {
     c.x = drag.o.x + q[0] - drag.p[0]; c.y = drag.o.y + q[1] - drag.p[1];
     clampRect(c);
+  } else if (drag.mode === "new") {
+    drawNew(c, drag.o, q);
   } else {
-    resize(c, drag.mode === "new" ? "se" : drag.mode, drag.o, q, drag.mode === "new");
+    drag.q = q;
+    dragHandle(bothKey(e));
   }
   render(false);
 });
@@ -421,41 +427,26 @@ function endDrag() {
 frame.addEventListener("pointerup", endDrag);
 frame.addEventListener("pointercancel", endDrag);
 
-/** Moves the edges named in `mode` (n, s, e, w) to `q`; keeps the crop's shape if it has one. */
-function resize(c, mode, o, q, fromAnchor) {
-  let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
-  if (fromAnchor) { x2 = q[0]; y2 = q[1]; }
-  else {
-    if (mode.includes("w")) x1 = q[0];
-    if (mode.includes("e")) x2 = q[0];
-    if (mode.includes("n")) y1 = q[1];
-    if (mode.includes("s")) y2 = q[1];
-  }
+/** Draws a new crop from where the pointer went down (`o`) to `q`; keeps the shape picked, if any. */
+function drawNew(c, o, q) {
+  let w = Math.abs(q[0] - o.x), h = Math.abs(q[1] - o.y);
   const r = ratioValue(c.ratio);
-  if (r) {
-    const horiz = /[ew]/.test(mode), vert = /[ns]/.test(mode);
-    let w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
-    if (fromAnchor || (horiz && vert)) {
-      if (w / h > r) w = h * r; else h = w / r;
-      const ax = fromAnchor ? o.x : mode.includes("w") ? o.x + o.w : o.x;
-      const ay = fromAnchor ? o.y : mode.includes("n") ? o.y + o.h : o.y;
-      const right = fromAnchor ? q[0] >= ax : mode.includes("e");
-      const down = fromAnchor ? q[1] >= ay : mode.includes("s");
-      x1 = right ? ax : ax - w; y1 = down ? ay : ay - h; x2 = x1 + w; y2 = y1 + h;
-    } else if (horiz) {
-      h = w / r;
-      const cy = o.y + o.h / 2;
-      x1 = Math.min(x1, x2); x2 = x1 + w; y1 = cy - h / 2; y2 = cy + h / 2;
-    } else {
-      w = h * r;
-      const cx = o.x + o.w / 2;
-      y1 = Math.min(y1, y2); y2 = y1 + h; x1 = cx - w / 2; x2 = cx + w / 2;
-    }
-    if (x1 < -0.5 || y1 < -0.5 || x2 > W + 0.5 || y2 > H + 0.5) return; // would leave the picture: stay as it is
-  }
-  c.x = Math.max(0, Math.min(x1, x2)); c.y = Math.max(0, Math.min(y1, y2));
-  c.w = Math.min(W, Math.max(x1, x2)) - c.x; c.h = Math.min(H, Math.max(y1, y2)) - c.y;
+  if (r) { if (w / h > r) w = h * r; else h = w / r; }
+  c.x = q[0] >= o.x ? o.x : o.x - w; c.y = q[1] >= o.y ? o.y : o.y - h;
+  c.w = w; c.h = h;
 }
+/** Resizes by the handle held; `both` (Ctrl / ⌘) moves the opposite side the same way. */
+function dragHandle(both) {
+  const c = st.crops[sel], q = drag.q;
+  Object.assign(c, resizeCrop(drag.o, drag.mode, q[0] - drag.p[0], q[1] - drag.p[1], { W, H, ratio: ratioValue(c.ratio), both, min: 8 / scale() }));
+  drag.on = movingHandles(drag.mode, both);
+}
+// Ctrl (⌘) pressed or let go in the middle of a drag counts at once.
+for (const n of ["keydown", "keyup"]) document.addEventListener(n, (e) => {
+  if (!drag || !drag.q || !HANDLES.includes(drag.mode) || (e.key !== "Control" && e.key !== "Meta")) return;
+  dragHandle(bothKey(e));
+  render(false);
+});
 
 // ---------- keys ----------
 

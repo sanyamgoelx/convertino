@@ -110,7 +110,9 @@ what makes one result from all of them, the same as on a folder:
 edges of a part, or play and press I and O. Press N for another part; each part is saved as
 its own file ("clip - 1.mp4"), or all of them joined into one. **Cut out parts** flips it:
 the marked parts are removed and the rest is joined. **Crop** (video) cuts the same
-rectangle out of every part, with 9:16, 1:1, 4:5 and 16:9 shapes for reels and posts.
+rectangle out of every part, with 9:16, 1:1, 4:5 and 16:9 shapes for reels and posts. Drag
+any side or corner; hold Ctrl (⌘ on a Mac) and the opposite side moves the same amount.
+For an exact crop, click the size on it and type, or nudge it with Ctrl (⌘) and the arrow keys.
 A sound file opens with the silence at its start and end already left out.
 
 Saving is quick and leaves the picture untouched where it can: only the frames between a

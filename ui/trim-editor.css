@@ -69,13 +69,25 @@ select { height: 32px; border: 1px solid var(--surface-line); border-radius: 5px
 .vbox video { width: 100%; height: 100%; display: block; background: #000; }
 .cbox { position: absolute; border: 1.5px solid var(--pin); box-shadow: 0 0 0 9999px rgba(10, 12, 20, 0.55); cursor: move; touch-action: none; }
 .cbox .h { position: absolute; width: 12px; height: 12px; background: var(--pin); border: 1px solid rgba(0, 0, 0, 0.55); border-radius: 2px; }
-/* Handles sit just inside the corners, so a crop along the picture's edge can still be grabbed. */
+/* Handles sit just inside the edges, so a crop along the picture's edge can still be grabbed. */
 .cbox .nw { left: -2px; top: -2px; cursor: nwse-resize; } .cbox .ne { right: -2px; top: -2px; cursor: nesw-resize; }
 .cbox .sw { left: -2px; bottom: -2px; cursor: nesw-resize; } .cbox .se { right: -2px; bottom: -2px; cursor: nwse-resize; }
+.cbox .n, .cbox .s { left: calc(50% - 6px); cursor: ns-resize; } .cbox .n { top: -2px; } .cbox .s { bottom: -2px; }
+.cbox .e, .cbox .w { top: calc(50% - 6px); cursor: ew-resize; } .cbox .e { right: -2px; } .cbox .w { left: -2px; }
+.cbox .h::after { content: ""; position: absolute; inset: -5px; }
+.cbox .h.on { background: #fff; }
+/* The whole edge can be dragged, not only its handle. */
+.cbox .cedge { position: absolute; }
+.cbox .cedge.n, .cbox .cedge.s { left: 0; right: 0; height: 9px; } .cbox .cedge.e, .cbox .cedge.w { top: 0; bottom: 0; width: 9px; }
 .cbox .th { position: absolute; inset: 0; opacity: 0.35; pointer-events: none;
   background: linear-gradient(to right, transparent 33.1%, #fff 33.3%, transparent 33.5%, transparent 66.5%, #fff 66.7%, transparent 66.9%),
               linear-gradient(to bottom, transparent 33.1%, #fff 33.3%, transparent 33.5%, transparent 66.5%, #fff 66.7%, transparent 66.9%); }
-.csize { position: absolute; left: 16px; top: 6px; height: 20px; padding: 0 7px; border-radius: 4px; background: var(--pin); color: #1b1b1f; font: 600 12px/20px var(--font); white-space: nowrap; pointer-events: none; }
+/* The size on the crop is also where it's typed. */
+.csize { position: absolute; display: flex; align-items: center; height: 24px; padding: 0 3px; border-radius: 5px; background: var(--pin); color: #1b1b1f; font: 600 12px/20px var(--font); white-space: nowrap; cursor: text; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.csize input { box-sizing: content-box; height: 18px; padding: 0 4px; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; text-align: center; cursor: text; user-select: text; -webkit-user-select: text; }
+.csize span { padding: 0 3px; }
+.csize:hover input { background: rgba(255, 255, 255, 0.4); }
+.csize input:focus { background: #fff; outline: none; box-shadow: 0 0 0 1.5px #1b1b1f; }
 .gap-note { position: absolute; inset: auto 0 12px; display: flex; justify-content: center; pointer-events: none; }
 .gap-note span { background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 12px; line-height: 1.3; padding: 5px 10px; border-radius: 5px; }
 
@@ -145,6 +157,16 @@ kbd { font: 600 11px/16px var(--font); padding: 0 5px; border-radius: 3px; borde
 .out .big small { font-size: 13px; font-weight: 400; color: var(--ink-3); }
 .out .bar { height: 6px; border-radius: 3px; background: var(--track); margin: 8px 0 10px; position: relative; overflow: hidden; }
 .out .bar i { position: absolute; top: 0; bottom: 0; background: var(--pin); }
+.cfields { flex: none; display: grid; gap: 8px; padding: 12px 16px; margin-top: 8px; border-top: 1px solid var(--line); }
+.cfields[hidden] { display: none; }
+.cfields .row { display: flex; gap: 8px; align-items: center; }
+.cfields .rl { flex: none; width: 58px; font-size: 12px; color: var(--ink-3); }
+.cfields .x { color: var(--ink-3); width: 8px; text-align: center; flex: none; }
+.cfields input { flex: 1; width: 0; min-width: 0; height: 28px; border: 1px solid var(--surface-line); border-radius: 4px; background: var(--surface); padding: 0 7px; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; appearance: textfield; -moz-appearance: textfield; }
+.cfields input::-webkit-inner-spin-button { display: none; }
+.cfields button { flex: none; height: 28px; padding: 0 8px; border: 1px solid var(--surface-line); border-radius: 4px; background: var(--surface); font-size: 12px; }
+.cfields button:hover:not(:disabled) { background: var(--hover); } .cfields button:disabled { opacity: 0.45; }
+.cfields p { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
 .out .lbl { color: var(--ink-3); font-size: 12px; }
 .out ul { list-style: none; margin: 6px 0 10px; padding: 0; }
 .out li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); }
@@ -165,3 +187,4 @@ kbd { font: 600 11px/16px var(--font); padding: 0 5px; border-radius: 3px; borde
 @keyframes toastin { from { transform: translate(-50%, 12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 @media (max-width: 980px) { .side { width: 260px; } .keys { display: none; } }
+@media (max-width: 980px) { .cfields .row { gap: 4px; } .cfields .rl { width: 54px; } .cfields input { padding: 0 5px; } .cfields button { padding: 0 6px; } }

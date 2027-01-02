@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "convertino"
-version = "0.2.13"
+version = "0.2.14"
 dependencies = [
  "brotli 8.0.4",
  "csv",

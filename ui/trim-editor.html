@@ -41,7 +41,7 @@
     <div class="stage" id="stage" hidden>
       <div class="vbox" id="vbox">
         <video id="video" playsinline preload="auto"></video>
-        <div class="cbox" id="cbox" hidden><div class="th"></div><span class="csize" id="csize"></span><i class="h nw"></i><i class="h ne"></i><i class="h sw"></i><i class="h se"></i></div>
+        <div class="cbox" id="cbox" hidden><div class="th"></div><i class="cedge n" data-h="n"></i><i class="cedge e" data-h="e"></i><i class="cedge s" data-h="s"></i><i class="cedge w" data-h="w"></i><i class="h n" data-h="n"></i><i class="h e" data-h="e"></i><i class="h s" data-h="s"></i><i class="h w" data-h="w"></i><i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i><div class="csize" id="csize" title="Click to type a size"><input type="text" inputmode="numeric" id="cw" autocomplete="off" aria-label="Crop width in pixels"><span>×</span><input type="text" inputmode="numeric" id="ch" autocomplete="off" aria-label="Crop height in pixels"></div></div>
         <div class="gap-note" id="gap" hidden><span></span></div>
       </div>
     </div>
@@ -77,6 +77,10 @@
     <div class="chip" id="chip" hidden><span id="chip-text"></span><button type="button" id="keepsil">Keep it</button></div>
     <h2><span id="ptitle">Parts to keep</span><button type="button" id="add2">+ New part</button></h2>
     <div class="plist" id="plist"></div>
+    <div class="cfields" id="cfields" hidden>
+      <div class="row"><span class="rl">Crop at</span><input type="number" id="cx" min="0" step="2" aria-label="Pixels from the left" title="Pixels from the left"><span class="x">,</span><input type="number" id="cy" min="0" step="2" aria-label="Pixels from the top" title="Pixels from the top"><button type="button" id="ccenter" title="Put the crop in the middle of the picture">Center</button></div>
+      <p id="ctip"></p>
+    </div>
     <div class="out" id="outbox" aria-live="polite"></div>
   </aside>
 </div>
