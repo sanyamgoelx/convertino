@@ -2,7 +2,7 @@
 # Free for public repositories. Installers appear under the run's "Artifacts".
 #
 # Mac: one build per processor (Apple silicon, Intel). ImageMagick, Poppler and
-# Ghostscript go inside the app (ci/bundle-mac-tools.sh); the other converters
+# Ghostscript go inside the app (ci/fetch-mac-tools.sh); the other converters
 # download on first use.
 #
 # Three kinds of job: build (the installers), test (real conversions with every
@@ -31,7 +31,7 @@ jobs:
           - name: windows
             os: windows-latest
           - name: macos-apple-silicon
-            os: macos-14
+            os: macos-15
           - name: macos-intel
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
@@ -64,26 +64,12 @@ jobs:
         if: runner.os == 'macOS'
         run: tiffutil -cathidpicheck src-tauri/installer/dmg-background.png src-tauri/installer/dmg-background@2x.png -out src-tauri/installer/dmg-background.tiff
 
-      # The Mac converters only change when Homebrew does: rebuilt once a month
-      # (or when the script changes) instead of on every run.
-      - name: Month (for the converter cache)
-        if: runner.os == 'macOS'
-        id: month
-        run: echo "m=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
-
-      - name: Cached Mac converters
-        if: runner.os == 'macOS'
-        id: tools
-        uses: actions/cache@v4
-        with:
-          path: src-tauri/mac-tools
-          key: mac-tools-${{ matrix.name }}-${{ hashFiles('ci/bundle-mac-tools.sh') }}-${{ steps.month.outputs.m }}
-
+      # The same converters every time, from a release that ships them.
       - name: Bundle the Mac converters
-        if: runner.os == 'macOS' && steps.tools.outputs.cache-hit != 'true'
+        if: runner.os == 'macOS'
         run: |
           sw_vers
-          bash ci/bundle-mac-tools.sh src-tauri/mac-tools
+          bash ci/fetch-mac-tools.sh src-tauri/mac-tools
 
       - name: Check the bundled converters (Mac)
         if: runner.os == 'macOS'
@@ -178,7 +164,7 @@ jobs:
           - name: windows
             os: windows-latest
           - name: macos-apple-silicon
-            os: macos-14
+            os: macos-15
           - name: macos-intel
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
@@ -212,18 +198,10 @@ jobs:
         shell: bash
         run: echo "m=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
 
-      # The Mac converters the app ships with (the build job makes the same cache).
-      - name: Cached Mac converters
-        if: runner.os == 'macOS' && steps.changes.outputs.ui_only == 'false'
-        id: tools
-        uses: actions/cache@v4
-        with:
-          path: src-tauri/mac-tools
-          key: mac-tools-${{ matrix.name }}-${{ hashFiles('ci/bundle-mac-tools.sh') }}-${{ steps.month.outputs.m }}
-
+      # The Mac converters the app ships with (the same as in the build job).
       - name: Bundle the Mac converters
-        if: runner.os == 'macOS' && steps.changes.outputs.ui_only == 'false' && steps.tools.outputs.cache-hit != 'true'
-        run: bash ci/bundle-mac-tools.sh src-tauri/mac-tools
+        if: runner.os == 'macOS' && steps.changes.outputs.ui_only == 'false'
+        run: bash ci/fetch-mac-tools.sh src-tauri/mac-tools
 
       - name: Cached RAW samples
         if: steps.changes.outputs.ui_only == 'false'
@@ -245,7 +223,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: src-tauri/tools
-          key: tools-${{ matrix.name }}-${{ hashFiles('src-tauri/src/install.rs', 'ci/bundle-mac-tools.sh') }}-${{ steps.month.outputs.m }}
+          key: tools-${{ matrix.name }}-${{ hashFiles('src-tauri/src/install.rs', 'ci/fetch-mac-tools.sh') }}-${{ steps.month.outputs.m }}
 
       - name: Download the converters
         timeout-minutes: 40
@@ -265,7 +243,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: src-tauri/tools
-          key: tools-${{ matrix.name }}-${{ hashFiles('src-tauri/src/install.rs', 'ci/bundle-mac-tools.sh') }}-${{ steps.month.outputs.m }}
+          key: tools-${{ matrix.name }}-${{ hashFiles('src-tauri/src/install.rs', 'ci/fetch-mac-tools.sh') }}-${{ steps.month.outputs.m }}
 
       - name: Tests with real conversions
         timeout-minutes: 60
@@ -283,7 +261,7 @@ jobs:
           - name: windows
             os: windows-latest
           - name: macos-apple-silicon
-            os: macos-14
+            os: macos-15
     runs-on: ${{ matrix.os }}
     name: install ${{ matrix.name }}
     steps:

@@ -27,7 +27,7 @@ keyboard, the shortcut is there too; change it to anything you like in
   ICO or PDF, and Crop (below); camera RAW has its own wheel (below).
 - **Audio** (MP3, WAV, FLAC, AAC, OGG, Opus, M4A, …) to MP3, WAV, FLAC, AAC, OGG, Opus or M4A, and Trim.
 - **Video** (MP4, MOV, MKV, WebM, AVI, …) to MP4, WebM, GIF, MP3, 720p or still frames,
-  without its sound, and Trim.
+  without its sound, and Trim & crop.
 - **PDFs** to JPG, PNG, WebP or text; split, merge, and edit (below).
 - **Documents** (Word, PowerPoint, Excel, OpenDocument, RTF, Markdown, HTML) to PDF, DOCX,
   ODT, HTML, Markdown or text. No Microsoft Office needed.
@@ -106,7 +106,7 @@ what makes one result from all of them, the same as on a folder:
 
 ## Trim and Crop
 
-**Trim** on a video or a sound file opens a window with the file on a timeline: drag the
+**Trim & crop** on a video, or **Trim** on a sound file, opens a window with the file on a timeline: drag the
 edges of a part, or play and press I and O. Press N for another part; each part is saved as
 its own file ("clip - 1.mp4"), or all of them joined into one. **Cut out parts** flips it:
 the marked parts are removed and the rest is joined. **Crop** (video) cuts the same

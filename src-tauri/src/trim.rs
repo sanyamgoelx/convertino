@@ -1,4 +1,4 @@
-//! Video › Trim and Audio › Trim: a window (ui/trim-editor.html) where parts
+//! Video › Trim & crop and Audio › Trim: a window (ui/trim-editor.html) where parts
 //! of a video or a sound file are marked to keep, or to cut out, and saved as
 //! new files next to the original (which is never changed).
 //!
@@ -82,7 +82,7 @@ pub struct Ask {
     pub format: String,
     #[serde(default)]
     pub crop: Option<Crop>,
-    /// One name for the joined result (or the single part); empty: "<name> (trimmed)".
+    /// One name for the joined result (or the single part); empty: "<name> (trimmed)", or "<name> (cropped)" when nothing is cut.
     #[serde(default)]
     pub name: String,
 }
@@ -226,6 +226,8 @@ pub struct Plan {
     pub crop: Option<Crop>,
     /// Saving now would only write the same file again (the whole file, nothing changed).
     pub unchanged: bool,
+    /// The whole length is kept and only the picture is cropped.
+    pub crop_only: bool,
     /// The parts that are kept, merged and in order.
     pub kept_parts: Vec<(f64, f64)>,
 }
@@ -352,6 +354,8 @@ pub fn plan(path: &Path, m: &Media, ask: &Ask) -> Result<Plan, String> {
     let same_format = format == "same";
     let whole = kept.len() == 1 && kept[0].0 < 0.05 && kept[0].1 > m.duration - 0.05;
     let unchanged = whole && same_format && crop.is_none();
+    // MP3 is sound only: the crop changes nothing there.
+    let crop_only = whole && crop.is_some() && ext != "mp3";
 
     // Separate files: only for kept parts (Cut always joins what's left).
     let separate = ask.mode == Mode::Keep && kept.len() > 1 && !ask.join;
@@ -367,7 +371,7 @@ pub fn plan(path: &Path, m: &Media, ask: &Ask) -> Result<Plan, String> {
             })
             .collect()
     } else {
-        vec![Output { stem: clean_name(&ask.name, &format!("{stem} (trimmed)")), ext: ext.clone(), segments: kept.clone(), seconds: total }]
+        vec![Output { stem: clean_name(&ask.name, &format!("{stem} ({})", if crop_only { "cropped" } else { "trimmed" })), ext: ext.clone(), segments: kept.clone(), seconds: total }]
     };
 
     let joins = outputs.iter().any(|o| o.segments.len() > 1);
@@ -422,7 +426,7 @@ pub fn plan(path: &Path, m: &Media, ask: &Ask) -> Result<Plan, String> {
             }
         }
     };
-    Ok(Plan { outputs, kept: total, removed: m.duration - total, method, how, crop, unchanged, kept_parts: kept })
+    Ok(Plan { outputs, kept: total, removed: m.duration - total, method, how, crop, unchanged, crop_only, kept_parts: kept })
 }
 
 /// The steps that save a plan (one per output file).
@@ -954,11 +958,13 @@ pub fn open(app: &tauri::AppHandle, path: PathBuf) {
         if let Err(e) = &m {
             log::warn!("trim: can't read {}: {e}", path.display());
         }
+        // The same words as the slot that opened it.
+        let what = if matches!(&m, Ok(x) if x.kind == Kind::Video) { "Trim & crop" } else { "Trim" };
         if let Ok(mut s) = sessions().lock() {
             s.insert(label.clone(), Session { path, media: m, preview: None, tmp: None });
         }
         let built = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("trim-editor.html".into()))
-            .title(format!("{name} – Trim"))
+            .title(format!("{name} – {what}"))
             .inner_size(1280.0, 820.0)
             .min_inner_size(860.0, 600.0)
             .center()
@@ -1206,7 +1212,8 @@ pub fn trim_save(app: tauri::AppHandle, window: tauri::WebviewWindow, ask: Windo
     let n = steps.len();
     log::info!("trim: saving {n} file(s) from {}", path.display());
     let name = crate::engine::file_name(&path);
-    let title = if n == 1 { format!("{name} → Trim") } else { format!("{name} → {n} parts") };
+    let what = if p.crop_only { "Crop" } else { "Trim" };
+    let title = if n == 1 { format!("{name} → {what}") } else { format!("{name} → {n} parts") };
     let done = done_title(&p, ask.mode, p.crop.is_some());
     let family = if m.kind == Kind::Video { "video" } else { "audio" };
     Ok(crate::jobs::start_steps(app, title, family.into(), done, vec![path], steps, None, None))
@@ -1214,6 +1221,9 @@ pub fn trim_save(app: tauri::AppHandle, window: tauri::WebviewWindow, ask: Windo
 
 fn done_title(p: &Plan, mode: Mode, cropped: bool) -> String {
     let n = p.outputs.len();
+    if p.crop_only {
+        return "Cropped".into();
+    }
     match (mode, n, cropped) {
         (Mode::Cut, _, false) => format!("Cut out {}", secs(p.removed)),
         (Mode::Cut, _, true) => format!("Cut out {} and cropped", secs(p.removed)),
@@ -1360,6 +1370,18 @@ mod tests {
         assert_eq!(p.method, Method::Encode);
         assert_eq!(p.crop, Some(Crop { x: 656, y: 0, w: 606, h: 1080 }));
         assert!(p.how.starts_with("Re-encoded (Crop is on) to H.264"), "{}", p.how);
+        // Only cropped: the name and the card don't say it was trimmed.
+        assert!(p.crop_only);
+        assert_eq!(p.outputs[0].stem, "a (cropped)");
+        assert_eq!(done_title(&p, Mode::Keep, true), "Cropped");
+        let mut both = c.clone();
+        both.parts[0].b = 10.0;
+        let p = plan(Path::new("/v/a.mp4"), &m, &both).unwrap();
+        assert!(!p.crop_only);
+        assert_eq!((p.outputs[0].stem.as_str(), done_title(&p, Mode::Keep, true).as_str()), ("a (trimmed)", "Trimmed and cropped"));
+        c.format = "mp3".into();
+        assert!(!plan(Path::new("/v/a.mp4"), &m, &c).unwrap().crop_only);
+        c.format = "same".into();
         // A crop over the whole picture is no crop.
         c.crop = Some(Crop { x: 0, y: 0, w: 1920, h: 1080 });
         assert!(plan(Path::new("/v/a.mp4"), &m, &c).unwrap().unchanged);

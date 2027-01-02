@@ -1,4 +1,4 @@
-// Convertino Trim window (Video › Trim and Audio › Trim).
+// Convertino Trim window (Video › Trim & crop and Audio › Trim).
 //   Mark parts of the file on the timeline: they are kept (each its own file, or joined),
 //   or cut out (the rest is joined). Crop works on every part of a video.
 //   Every change asks Rust (trim.rs, trim_plan) what will be saved, and the side panel and the
@@ -47,7 +47,7 @@ function record() {
 }
 function setDirty(v) {
   dirty = v;
-  document.title = `${v ? "• " : ""}${info ? info.name : "Trim"} – Trim`;
+  document.title = `${v ? "• " : ""}${info ? `${info.name} – ` : ""}${isV ? "Trim & crop" : "Trim"}`;
 }
 function undo() { if (hist.length) { fut.push(snapshot()); st = JSON.parse(hist.pop()); setDirty(true); draw(); } }
 function redo() { if (fut.length) { hist.push(snapshot()); st = JSON.parse(fut.pop()); setDirty(true); draw(); } }
@@ -647,7 +647,7 @@ function demo(cmd, args) {
       })();
       const total = kept.reduce((s, [x, y]) => s + y - x, 0), ext = a.format === "same" ? (kind === "audio" ? "m4a" : "mp4") : a.format;
       const sep = a.mode === "keep" && kept.length > 1 && !a.join;
-      const outputs = sep ? kept.map(([x, y], i) => ({ stem: [...a.parts].sort((p, q2) => p.a - q2.a)[i].name || `${stem} - ${i + 1}`, ext, segments: [[x, y]], seconds: y - x })) : [{ stem: `${stem} (trimmed)`, ext, segments: kept, seconds: total }];
+      const outputs = sep ? kept.map(([x, y], i) => ({ stem: [...a.parts].sort((p, q2) => p.a - q2.a)[i].name || `${stem} - ${i + 1}`, ext, segments: [[x, y]], seconds: y - x })) : [{ stem: `${stem} (${a.crop && kept.length === 1 && kept[0][0] < 0.05 && kept[0][1] > D - 0.05 && ext !== "mp3" ? "cropped" : "trimmed"})`, ext, segments: kept, seconds: total }];
       const unchanged = kept.length === 1 && kept[0][0] < 0.05 && kept[0][1] > D - 0.05 && a.format === "same" && !a.crop;
       const crop = a.crop ? { x: 0, y: 0, w: Math.round((a.crop[2] * 1920) / 2) * 2, h: Math.round((a.crop[3] * 1080) / 2) * 2 } : null;
       const how = kind === "audio" ? "Quick, sound untouched: cut in place, nothing re-encoded." : crop ? "Re-encoded (Crop is on) to H.264 at the Balanced video quality. Every frame is encoded, so it takes a while." : "Quick, picture untouched. Only the frames between each of the cuts and the nearest keyframe (up to 2.0 s here) are re-encoded; the rest is copied. Sound copied.";

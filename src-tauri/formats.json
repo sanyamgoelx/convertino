@@ -450,7 +450,7 @@
         },
         {
           "id": "video.trim",
-          "label": "Trim",
+          "label": "Trim & crop",
           "icon": "cut",
           "action": true,
           "hint": "Keep the parts you mark · cut parts out · crop the frame"

@@ -183,7 +183,7 @@ pub struct Picked {
 /// Suffixes Convertino gives its results ("clip (compressed).mp4") and result folders ("Clips (mp4)").
 const RESULT_WORDS: &[&str] = &[
     "joined", "combined",
-    "compressed", "normalized", "no GPS", "720p", "trimmed", "grayscale", "edited", "extracted", "zip parts",
+    "compressed", "normalized", "no GPS", "720p", "trimmed", "cropped", "grayscale", "edited", "extracted", "zip parts",
     "mp4", "mov", "webm", "mkv", "gif", "mp3", "wav", "flac", "aac", "ogg", "opus", "m4a", "aiff",
     "jpg", "png", "webp", "avif", "tiff", "bmp", "ico", "pdf", "docx", "odt", "md", "txt", "html", "csv", "json", "yaml", "xlsx", "tsv",
 ];
